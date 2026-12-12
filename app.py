@@ -1,17 +1,19 @@
 import ast
 import json
+import shutil
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
+import seaborn as sns
 import streamlit as st
 
-# ==============================================================================
-# 1. PAGE CONFIG & CONSTANTS
-# ==============================================================================
+# ==========================================
+# Page Config & Bilingual Dictionary
+# ==========================================
 st.set_page_config(
-    page_title="Find my job",
+    page_title="AI Career Navigator",
     page_icon="🧭",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -43,644 +45,725 @@ SOC_GROUPS = {
     "55": "Military",
 }
 
-# ==============================================================================
-# 2. BILINGUAL DICTIONARY (AR / EN)
-# ==============================================================================
-TEXT = {
-    "ar": {
-        "brand_title": "AI Career Navigator",
-        "brand_sub": "منظومة ذكاء اصطناعي لتوجيه المسار المهني وتحليل المهارات",
-        "lang_label": "اللغة / Language",
-        "nav_label": "التنقل بين الصفحات",
-        "data_dir_label": "مسار مجلد البيانات (DATA_DIR)",
-        "demo_banner": "يتم عرض البيانات المستخرجة من مخرجات Notebook كوضع افتراضي جاهز للتشغيل. عند وضع ملفات CSV الفعلية في المسار المحدد سيتم تحميلها تلقائياً.",
-        "pages": {
-            "idea": "💡 فكرة المشروع",
-            "capabilities": "⚙️ ماذا يستطيع أن يفعل؟",
-            "how_helps": "🚀 كيف يساعدك؟",
-            "eda": "📊 استكشاف البيانات و EDA",
-        },
-        # Page 1: Project Idea
-        "idea_hero_title": "فكرة مشروع AI Career Navigator",
-        "idea_hero_desc": (
-            "يهدف المشروع إلى بناء بوصلة مهنية ذكية تربط بين **المتطلبات المعرفية والمهارية للوظائف** "
-            "وفق معايير O*NET، و**الخبرات والمهارات الموجودة في السير الذاتية (Resumes)**، و**المحتوى التعليمي التطبيقي** "
-            "على منصة Coursera؛ لتقديم رؤية واضحة ومبنية على البيانات لتطوير المسار المهني."
-        ),
-        "pillars_title": "الأعمدة الثلاثة التي تقوم عليها الفكرة",
-        "pillar_1_title": "1. معايير الوظائف والمهارات (O*NET)",
-        "pillar_1_desc": "فهم البنية الرسمية للوظائف، مستويات الخبرة (Job Zones)، المهارات الأساسية، المعارف التخصصية (33 عنصر × مقياسين)، والبرمجيات المطلوبة.",
-        "pillar_2_title": "2. واقع السير الذاتية (Resumes)",
-        "pillar_2_desc": "تحليل مجموعات بيانات السير الذاتية (التدريب والتقييم) لاستخراج المهارات والخلفيات التعليمية والخبرات الفعلية في سوق العمل.",
-        "pillar_3_title": "3. مسارات التعلم والكورسات (Coursera)",
-        "pillar_3_desc": "ربط المهارات المستهدفة بكورسات وتخصصات وشهادات احترافية مصنفة حسب الصعوبة، التقييم، وعدد الملتحقين.",
-        "pipeline_title": "مراحل خط أنابيب البيانات (Data Preparation & EDA Pipeline)",
-        # Page 2: Capabilities
-        "cap_title": "ماذا يستطيع النظام أن يفعل؟",
-        "cap_sub": "قدرات هندسة البيانات والتحليل الاستكشافي المنفذة في المشروع",
-        "cap_items": [
-            ("🔍 فحص الملفات والتحقق المبدئي", "التحقق من وجود جميع ملفات المشروع (Coursera, O*NET, Resumes) وتجهيز نسخ قابلة للقراءة لملفي eval.txt و knowledge.csv.fdmdownload."),
-            ("🛠️ إصلاح ملف المعرفة المبتور", "معالجة ملف knowledge.csv.fdmdownload وتخطي الأسطر التالفة والتحقق من اكتمال ملف كل وظيفة (910 وظيفة × 66 صفاً = 60,060 صفاً)."),
-            ("🧩 تحليل القيم المفقودة بذكاء", "تمييز الغياب البنيوي المرتبط بطبيعة مقياس O*NET (مثل Not Relevant في مقياس LV) عن النقص الحقيقي حتى لا تُحذف بيانات ثمينة."),
-            ("🧹 تنظيف بيانات Coursera وهيكلة القوائم", "تحويل نصوص التقييمات مثل 1.5k إلى أرقام دقيقة (1500)، إزالة الفواصل من أعداد الطلاب، وتحويل قوائم المهارات والملخصات إلى قوائم بايثون حقيقية."),
-            ("📈 التحليل الاستكشافي (EDA) وتقارير الجودة", "حساب الإحصاءات الوصفية، توزيع التقييمات ومستويات الصعوبة، ومراقبة حجم الذاكرة والتكرارات عبر 8 جداول بيانات."),
-        ],
-        # Page 3: How It Helps You
-        "help_title": "كيف يساعدك AI Career Navigator؟",
-        "help_sub": "قيمة عملية مباشرة لكل فئة مستفيدة من المنصة",
-        "persona_1": "للطلاب والباحثين عن عمل",
-        "persona_1_points": [
-            "تحديد المهارات والبرمجيات المطلوبة بوضوح بدلاً من التخمين العشوائي.",
-            "اختيار كورسات Coursera المناسبة لمستواك (Beginner / Intermediate / Mixed / Advanced) بناءً على التقييمات والانتشار.",
-            "بناء خطة تطوير مهارات مبنية على معايير وظيفية موثقة.",
-        ],
-        "persona_2": "لمحللي البيانات ومهندسي ML",
-        "persona_2_points": [
-            "نموذج عملي متكامل لتنظيف البيانات النصية والرقمية ومعالجة الملفات غير المكتملة.",
-            "فهم الفروق بين القيم المفقودة الإحصائية والضوضاء قبل تدريب النماذج أو أنظمة التوصية.",
-            "إعداد طبقة بيانات نظيفة وقابلة للتوسع نحو التحليل المتقاطع (Cross-Dataset Analysis).",
-        ],
-        "persona_3": "لمصممي البرامج والمستشارين المهنيين",
-        "persona_3_points": [
-            "قراءة توزيع المستويات التعليمية والمهارية عبر مئات الوظائف.",
-            "مواءمة المحتوى التدريبي مع المهارات الأكثر طلباً في السوق.",
-            "دعم القرارات الإرشادية بأرقام واضحة ورسوم بيانية تفاعلية.",
-        ],
-        # Page 4: EDA Explorer
-        "eda_title": "مستكشف البيانات والتحليل الاستكشافي (EDA)",
-        "eda_sub": "عرض تفاعلي لمراحل تجهيز البيانات، القيم المفقودة، وتنظيف وتحليل Coursera",
-        "kpi_datasets": "إجمالي الجداول المفحوصة",
-        "kpi_total_rows": "إجمالي الصفوف عبر الجداول",
-        "kpi_coursera_rating": "متوسط تقييم Coursera",
-        "kpi_coursera_skills": "كورسات تحتوي على مهارات",
-        "tab_overview": "1. جودة الجداول والإصلاح",
-        "tab_missing": "2. تحليل القيم المفقودة",
-        "tab_coursera": "3. تحليلات Coursera",
-        "tab_roadmap": "4. مراحل EDA القادمة (7–10)",
-        "files_status_title": "حالة ملفات المشروع وتجهيز Knowledge",
-        "quality_table_title": "تقرير جودة البيانات النهائي (Final Data Quality Report)",
-        "missing_table_title": "تقرير القيم المفقودة التفصيلي",
-        "missing_scale_title": "نسبة القيم المفقودة حسب Scale ID في Knowledge و Essential Skills",
-        "rating_dist_title": "توزيع تقييمات الكورسات (Course Rating Distribution)",
-        "diff_dist_title": "توزيع مستويات الصعوبة (Course Difficulty)",
-        "top_ratings_title": "أكثر التقييمات تكراراً",
-        "future_eda_desc": (
-            "بحسب فهرس المشروع، تشمل المراحل اللاحقة في الـ Notebook استكمال التحليل الاستكشافي للسير الذاتية (EDA – Resumes)، "
-            "وبيانات O*NET (Occupations, Job Zones, Skills, Knowledge, Software)، ثم التحليل المتقاطع (Cross-Dataset Analysis) "
-            "والنتائج الرئيسية والخطوات التالية."
-        ),
-    },
+TEXTS = {
     "en": {
-        "brand_title": "AI Career Navigator",
-        "brand_sub": "AI-Driven Career Guidance, Skills Intelligence & Data EDA Studio",
-        "lang_label": "اللغة / Language",
+        "dir": "ltr",
+        "lang_label": "Language / اللغة",
+        "title": "AI Career Navigator",
+        "subtitle": "Data Quality, Exploratory Data Analysis (EDA), O*NET Occupations & Coursera Course Explorer",
+        "data_dir_label": "Data Directory",
+        "reload_btn": "Reload & Sync Files",
         "nav_label": "Navigation",
-        "data_dir_label": "Data Directory (DATA_DIR)",
-        "demo_banner": "Displaying pre-computed notebook outputs as a ready-to-run default. Place real CSV files in the configured directory to load them automatically.",
-        "pages": {
-            "idea": "💡 Project Idea",
-            "capabilities": "⚙️ What It Can Do",
-            "how_helps": "🚀 How It Helps You",
-            "eda": "📊 Data & EDA Explorer",
-        },
-        # Page 1: Project Idea
-        "idea_hero_title": "AI Career Navigator — Project Idea",
-        "idea_hero_desc": (
-            "AI Career Navigator is designed to bridge **standardized occupational skill & knowledge requirements** "
-            "(O*NET), **real-world candidate profiles** (Resumes), and **actionable learning paths** (Coursera) "
-            "into a cohesive, data-driven career intelligence workflow."
+        "pages": [
+            "Overview & File Health",
+            "Data Quality & Cleaning",
+            "Coursera EDA & Explorer",
+            "Resumes & O*NET EDA",
+            "Skill & Course Matcher",
+        ],
+        "modeling_note": (
+            "**Modeling Note:** Resume categories are mapped to O*NET SOC major groups "
+            "as weak supervision at the SOC major-group level rather than exact resume-to-occupation ground truth."
         ),
-        "pillars_title": "Three Core Pillars of the Project",
-        "pillar_1_title": "1. Occupational Standards (O*NET)",
-        "pillar_1_desc": "Captures structured occupation profiles, Job Zones, essential skills, knowledge elements (33 elements × 2 scales), and workplace software.",
-        "pillar_2_title": "2. Real-World Resumes",
-        "pillar_2_desc": "Explores training and evaluation resume datasets across categories, skills, education, experience, and full resume text.",
-        "pillar_3_title": "3. Learning Catalog (Coursera)",
-        "pillar_3_desc": "Maps skill development to courses, specializations, and certificates segmented by difficulty, ratings, reviews, and enrollment.",
-        "pipeline_title": "Data Preparation & EDA Pipeline Stages",
-        # Page 2: Capabilities
-        "cap_title": "What Can This System Do?",
-        "cap_sub": "Core data engineering and exploratory analysis capabilities built into the workflow",
-        "cap_items": [
-            ("🔍 File Verification & Format Readiness", "Checks all expected project files and prepares CSV-ready copies for eval.txt and knowledge.csv.fdmdownload."),
-            ("🛠️ Truncated Knowledge Repair", "Parses knowledge.csv.fdmdownload safely while skipping malformed lines and verifying occupation completeness (910 occupations × 66 rows = 60,060 rows)."),
-            ("🧩 Scale-Aware Missingness Audit", "Distinguishes structural O*NET missingness (such as Not Relevant on LV scales) from actual data gaps before modeling."),
-            ("🧹 Coursera Cleaning & List Parsing", "Converts strings like 1.5k into numeric values (1500), strips commas from enrollment counts, and parses stringified lists into Python lists."),
-            ("📈 EDA & Data Quality Reporting", "Computes summary statistics, rating & difficulty distributions, memory footprint, and duplicate checks across 8 datasets."),
-        ],
-        # Page 3: How It Helps You
-        "help_title": "How Does AI Career Navigator Help You?",
-        "help_sub": "Practical outcomes tailored to different users",
-        "persona_1": "For Students & Job Seekers",
-        "persona_1_points": [
-            "Pinpoint target skills and workplace software with structured occupational context.",
-            "Filter and compare Coursera offerings by difficulty level, ratings, and learner adoption.",
-            "Turn career goals into a structured upskilling roadmap.",
-        ],
-        "persona_2": "For Data Analysts & ML Engineers",
-        "persona_2_points": [
-            "Provides a clean, reproducible pipeline for semi-structured text, lists, and incomplete downloads.",
-            "Prevents harmful row drops or blind imputation by auditing missingness against domain scales.",
-            "Establishes clean datasets ready for cross-dataset skill matching and recommendation models.",
-        ],
-        "persona_3": "For Career Advisors & Course Designers",
-        "persona_3_points": [
-            "Inspect occupation complexity via Job Zones and domain skill/knowledge profiles.",
-            "Align learning modules with high-demand skills and software tools.",
-            "Communicate insights clearly using interactive visual analytics.",
-        ],
-        # Page 4: EDA Explorer
-        "eda_title": "Data Preparation & EDA Explorer",
-        "eda_sub": "Interactive view of dataset inspection, missingness, Coursera cleaning, and quality metrics",
-        "kpi_datasets": "Datasets Audited",
-        "kpi_total_rows": "Total Rows Across Datasets",
-        "kpi_coursera_rating": "Mean Coursera Rating",
-        "kpi_coursera_skills": "Courses With Skills",
-        "tab_overview": "1. Overview & Repair",
-        "tab_missing": "2. Missing Values",
-        "tab_coursera": "3. Coursera EDA",
-        "tab_roadmap": "4. Upcoming EDA (7–10)",
-        "files_status_title": "Expected Files & Knowledge Repair Check",
-        "quality_table_title": "Final Dataset Quality Report",
-        "missing_table_title": "Missing Values Summary Across Datasets",
-        "missing_scale_title": "Missing Value Share by Scale ID (Knowledge & Essential Skills)",
-        "rating_dist_title": "Course Rating Distribution",
-        "diff_dist_title": "Course Difficulty Breakdown",
-        "top_ratings_title": "Most Frequent Course Ratings",
-        "future_eda_desc": (
-            "Per the project index, subsequent notebook sections cover EDA on Resumes, O*NET (Occupations, Job Zones, "
-            "Skills, Knowledge, Software), Cross-Dataset Analysis, and Key Findings & Next Steps."
+        "v2_updates": (
+            "**v2 Highlights:** Fixed `titles` Counter overwrite (`TypeError`), unified Coursera schema "
+            "(`course_name` / `course_title`, parsed `skills_list`), focused software EDA on "
+            "`Workplace Example`, and added Colab-friendly path & array handling."
         ),
+        "files_ready": "All 8 required project file stems are resolved.",
+        "files_missing": "Missing required file stems:",
+        "rows": "Rows",
+        "cols": "Columns",
+        "missing": "Missing Cells",
+        "dups": "Duplicate Rows",
+        "mem": "Memory (MB)",
+        "missing_title": "Missing Values Across Datasets",
+        "no_missing": "No missing values detected.",
+        "scale_miss": "O*NET Missingness Share by Scale ID (IM vs LV)",
+        "coursera_clean_title": "Coursera Cleaning & Numeric Summary",
+        "rating_dist": "Course Rating Distribution",
+        "diff_cert": "Difficulty & Certificate Breakdown",
+        "search_course": "Search courses by title, organization, or skill",
+        "min_rating": "Minimum Rating",
+        "difficulty": "Difficulty Level",
+        "all": "All",
+        "soc_dist": "O*NET SOC Major Groups Distribution",
+        "job_zones_title": "O*NET Job Zones Distribution",
+        "top_software": "Top Workplace Software Examples",
+        "resume_cats": "Top Resume Categories",
+        "matcher_title": "Interactive Skill Gap & Course Recommender",
+        "target_occ": "Select Target O*NET Occupation",
+        "user_skills": "Enter your current skills or resume summary (comma or space separated)",
+        "req_software": "Required Software / Workplace Examples",
+        "matched_skills": "Matched Skills / Tools",
+        "gap_skills": "Skill Gap to Bridge",
+        "rec_courses": "Recommended Coursera Courses",
+        "no_data_warn": "Please ensure the project dataset files exist in the selected data directory.",
+    },
+    "ar": {
+        "dir": "rtl",
+        "lang_label": "اللغة / Language",
+        "title": "بوصلة المسار المهني بالذكاء الاصطناعي (AI Career Navigator)",
+        "subtitle": "فحص جودة البيانات، التحليل الاستكشافي (EDA)، وظائف O*NET واستكشاف كورسات Coursera",
+        "data_dir_label": "مسار مجلد البيانات",
+        "reload_btn": "إعادة تحميل ومزامنة الملفات",
+        "nav_label": "أقسام التطبيق",
+        "pages": [
+            "نظرة عامة وحالة الملفات",
+            "جودة البيانات والتنظيف",
+            "تحليل واستكشاف كورسات Coursera",
+            "تحليل السير الذاتية وبيانات O*NET",
+            "تحليل الفجوة المهارية وترشيح الكورسات",
+        ],
+        "modeling_note": (
+            "**ملاحظة نمذجة:** يتم ربط فئات السير الذاتية بمجموعات O*NET SOC الرئيسية "
+            "كإشراف ضعيف (Weak Supervision) على مستوى المجموعة الكبرى وليس تطابقًا دقيقًا موثقًا لكل وظيفة."
+        ),
+        "v2_updates": (
+            "**أبرز تحديثات v2:** إصلاح مشكلة تداخل متغير `titles` مع `Counter`، توحيد أعمدة الكورسات "
+            "وتحويل المهارات إلى قوائم فعلية، الاعتماد على `Workplace Example` في تحليل البرامج، ودعم مسارات Colab."
+        ),
+        "files_ready": "جميع ملفات المشروع الثمانية المطلوبة جاهزة.",
+        "files_missing": "ملفات مطلوبة غير موجودة:",
+        "rows": "عدد الصفوف",
+        "cols": "عدد الأعمدة",
+        "missing": "القيم المفقودة",
+        "dups": "الصفوف المكررة",
+        "mem": "الذاكرة (MB)",
+        "missing_title": "تحليل القيم المفقودة عبر جميع الجداول",
+        "no_missing": "لا توجد قيم مفقودة.",
+        "scale_miss": "نسبة الغياب في بيانات O*NET حسب Scale ID (IM مقابل LV)",
+        "coursera_clean_title": "تنظيف بيانات Coursera والملخص الإحصائي",
+        "rating_dist": "توزيع تقييمات الكورسات",
+        "diff_cert": "توزيع مستويات الصعوبة ونوع الشهادة",
+        "search_course": "ابحث في الكورسات بالاسم أو الجهة أو المهارة",
+        "min_rating": "الحد الأدنى للتقييم",
+        "difficulty": "مستوى الصعوبة",
+        "all": "الكل",
+        "soc_dist": "توزيع الوظائف حسب مجموعات O*NET SOC الرئيسية",
+        "job_zones_title": "توزيع مستويات مناطق العمل (Job Zones)",
+        "top_software": "أكثر البرامج والأدوات استخدامًا (Workplace Example)",
+        "resume_cats": "أكثر تخصصات السير الذاتية تكرارًا",
+        "matcher_title": "تحليل الفجوة المهارية وترشيح الكورسات التفاعلي",
+        "target_occ": "اختر الوظيفة المستهدفة من O*NET",
+        "user_skills": "أدخل مهاراتك الحالية أو ملخص سيرتك الذاتية",
+        "req_software": "البرامج والأدوات المطلوبة للوظيفة",
+        "matched_skills": "المهارات والأدوات المتوفرة لديك",
+        "gap_skills": "الفجوة المهارية المطلوب تطويرها",
+        "rec_courses": "كورسات Coursera المرشحة لسد الفجوة",
+        "no_data_warn": "يرجى التأكد من وجود ملفات المشروع في المسار المحدد.",
     },
 }
 
-# ==============================================================================
-# 3. CUSTOM CSS (DARK THEME + GLASSMORPHISM + RTL/LTR SUPPORT)
-# ==============================================================================
-def apply_styles(lang: str):
-    direction = "rtl" if lang == "ar" else "ltr"
-    align = "right" if lang == "ar" else "left"
+REQUIRED_STEMS = [
+    "train",
+    "eval",
+    "essential_skills",
+    "software_skills",
+    "knowledge",
+    "occupation_data",
+    "coursera_courses",
+    "job_zones",
+]
+
+CANONICAL_NAMES = {stem: f"{stem}.csv" for stem in REQUIRED_STEMS}
+
+
+# ==========================================
+# Styling (RTL / LTR & Cards)
+# ==========================================
+def apply_direction_styles(direction: str):
+    align = "right" if direction == "rtl" else "left"
     st.markdown(
         f"""
         <style>
-            .stApp {{
-                background: radial-gradient(circle at 15% 15%, #162238 0%, #0b0f19 55%, #070a11 100%);
-                color: #f1f5f9;
+            .main, .stMarkdown, .stText, p, h1, h2, h3, label {{
                 direction: {direction};
                 text-align: {align};
             }}
-            [data-testid="stSidebar"] {{
-                background: rgba(15, 23, 42, 0.88);
-                backdrop-filter: blur(12px);
-                border-right: 1px solid rgba(148, 163, 184, 0.14);
-                direction: {direction};
-                text-align: {align};
+            .metric-card {{
+                background: rgba(76, 114, 176, 0.08);
+                border: 1px solid rgba(76, 114, 176, 0.22);
+                border-radius: 12px;
+                padding: 14px 16px;
+                margin-bottom: 10px;
             }}
-            .glass-card {{
-                background: rgba(17, 24, 39, 0.72);
-                backdrop-filter: blur(14px);
-                -webkit-backdrop-filter: blur(14px);
-                border: 1px solid rgba(99, 102, 241, 0.22);
-                border-radius: 16px;
-                padding: 1.25rem 1.4rem;
-                margin-bottom: 1rem;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-            }}
-            .hero-banner {{
-                background: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(239, 68, 68, 0.14));
-                border: 1px solid rgba(148, 163, 184, 0.22);
-                border-radius: 20px;
-                padding: 1.6rem 1.8rem;
-                margin-bottom: 1.4rem;
-            }}
-            .badge-pill {{
+            .pill-match {{
                 display: inline-block;
-                padding: 0.22rem 0.7rem;
+                background: #e6f4ea;
+                color: #137333;
+                border: 1px solid #ceead6;
                 border-radius: 999px;
-                font-size: 0.78rem;
-                font-weight: 600;
-                background: rgba(59, 130, 246, 0.18);
-                color: #93c5fd;
-                border: 1px solid rgba(96, 165, 250, 0.35);
-                margin-bottom: 0.6rem;
+                padding: 3px 10px;
+                margin: 3px;
+                font-size: 0.85rem;
             }}
-            [data-testid="stMetric"] {{
-                background: rgba(17, 24, 39, 0.75);
-                border: 1px solid rgba(148, 163, 184, 0.18);
-                border-radius: 14px;
-                padding: 0.9rem 1rem;
-            }}
-            h1, h2, h3, p, li, label, span, div {{
-                direction: {direction};
-                text-align: {align};
+            .pill-gap {{
+                display: inline-block;
+                background: #fce8e6;
+                color: #c5221f;
+                border: 1px solid #fad2cf;
+                border-radius: 999px;
+                padding: 3px 10px;
+                margin: 3px;
+                font-size: 0.85rem;
             }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
-# ==============================================================================
-# 4. DATA LOADING & NOTEBOOK FALLBACKS
-# ==============================================================================
-def parse_list_safe(x):
-    if isinstance(x, list):
-        return x
-    if isinstance(x, str):
+
+# ==========================================
+# File Resolution & Data Loading Helpers
+# ==========================================
+def resolve_data_dir() -> Path:
+    for candidate in [Path("/content"), Path(".")]:
+        if candidate.exists() and any(candidate.iterdir()):
+            return candidate
+    return Path(".")
+
+
+def find_file_by_stem(data_dir: Path, stem: str) -> Path | None:
+    if not data_dir.exists():
+        return None
+    matches = [
+        p for p in data_dir.iterdir()
+        if p.is_file() and p.name.lower().split(".")[0] == stem.lower()
+    ]
+    if not matches:
+        return None
+
+    def priority(p: Path) -> int:
+        name = p.name.lower()
+        if name.endswith(".csv"):
+            return 0
+        if name.endswith(".txt"):
+            return 1
+        if name.endswith(".tsv"):
+            return 2
+        return 3
+
+    return sorted(matches, key=priority)[0]
+
+
+def sync_canonical_files(data_dir: Path) -> dict:
+    status = {}
+    for stem, canon in CANONICAL_NAMES.items():
+        src = find_file_by_stem(data_dir, stem)
+        if src is None:
+            status[stem] = {"found": False, "source": None, "canonical": canon}
+            continue
+        dst = data_dir / canon
         try:
-            v = json.loads(x)
-            if isinstance(v, list):
-                return v
+            if src.resolve() != dst.resolve():
+                shutil.copy2(src, dst)
+        except Exception:
+            pass
+        status[stem] = {"found": True, "source": src.name, "canonical": canon}
+    return status
+
+
+def parse_list_safe(val) -> list:
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
+    if isinstance(val, np.ndarray):
+        return [str(x).strip() for x in val.tolist() if str(x).strip()]
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return []
+        try:
+            parsed = json.loads(s)
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
         except Exception:
             pass
         try:
-            v = ast.literal_eval(x)
-            if isinstance(v, list):
-                return v
-        except (ValueError, SyntaxError):
-            return []
+            parsed = ast.literal_eval(s)
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
+        except Exception:
+            pass
+        return [item.strip() for item in s.split(",") if item.strip()]
     return []
 
+
+def clean_coursera_df(df: pd.DataFrame) -> pd.DataFrame:
+    c = df.copy()
+    if "course_title" not in c.columns and "course_name" in c.columns:
+        c["course_title"] = c["course_name"]
+    if "course_name" not in c.columns and "course_title" in c.columns:
+        c["course_name"] = c["course_title"]
+
+    if "course_reviews_num" in c.columns:
+        rev = c["course_reviews_num"].astype("string").str.strip().str.lower()
+        is_k = rev.str.endswith("k", na=False)
+        rev_num = pd.to_numeric(
+            rev.str.replace(",", "", regex=False).str.replace("k", "", regex=False),
+            errors="coerce",
+        )
+        c["course_reviews_num"] = rev_num.where(~is_k, rev_num * 1000)
+
+    if "course_students_enrolled" in c.columns:
+        c["course_students_enrolled"] = pd.to_numeric(
+            c["course_students_enrolled"].astype("string").str.replace(",", "", regex=False),
+            errors="coerce",
+        )
+
+    if "course_rating" in c.columns:
+        c["course_rating"] = pd.to_numeric(c["course_rating"], errors="coerce")
+
+    skill_col = "course_skills" if "course_skills" in c.columns else ("skills_list" if "skills_list" in c.columns else None)
+    if skill_col:
+        parsed_skills = c[skill_col].apply(parse_list_safe)
+        c["course_skills"] = parsed_skills
+        c["skills_list"] = parsed_skills
+    else:
+        c["course_skills"] = [[] for _ in range(len(c))]
+        c["skills_list"] = c["course_skills"]
+
+    if "course_summary" in c.columns:
+        c["course_summary"] = c["course_summary"].apply(parse_list_safe)
+    else:
+        c["course_summary"] = [[] for _ in range(len(c))]
+
+    c["skills_count"] = c["course_skills"].str.len()
+    c["summary_count"] = c["course_summary"].str.len()
+    c["has_skills"] = c["skills_count"] > 0
+    c["has_summary"] = c["summary_count"] > 0
+    return c
+
+
+def map_soc_group(code_series: pd.Series) -> pd.Series:
+    return code_series.astype(str).str[:2].map(SOC_GROUPS).fillna("Other")
+
+
 @st.cache_data(show_spinner=False)
-def load_project_data(data_dir_str: str):
+def load_project_data(data_dir_str: str) -> dict:
     data_dir = Path(data_dir_str)
-    expected_files = [
-        "coursera_courses.csv",
-        "essential_skills.csv",
-        "job_zones.csv",
-        "occupation_data.csv",
-        "software_skills.csv",
-        "train.csv",
-        "eval.txt",
-        "knowledge.csv.fdmdownload",
-    ]
-    file_check = [{"file": f, "exists": (data_dir / f).exists()} for f in expected_files]
-    has_real_files = any(item["exists"] for item in file_check)
+    loaded = {}
 
-    # Default quality table from notebook Section 5
-    quality_df = pd.DataFrame(
-        [
-            {"Dataset": "Coursera", "Rows": 1000, "Columns": 16, "Missing Values": 54, "Duplicate Rows": 0, "Memory (MB)": 2.96},
-            {"Dataset": "Essential Skills", "Rows": 18200, "Columns": 15, "Missing Values": 9100, "Duplicate Rows": 0, "Memory (MB)": 11.10},
-            {"Dataset": "Knowledge", "Rows": 60060, "Columns": 15, "Missing Values": 99416, "Duplicate Rows": 0, "Memory (MB)": 36.94},
-            {"Dataset": "Software Skills", "Rows": 31821, "Columns": 7, "Missing Values": 0, "Duplicate Rows": 0, "Memory (MB)": 14.21},
-            {"Dataset": "Occupations", "Rows": 1016, "Columns": 3, "Missing Values": 0, "Duplicate Rows": 0, "Memory (MB)": 0.41},
-            {"Dataset": "Job Zones", "Rows": 923, "Columns": 5, "Missing Values": 0, "Duplicate Rows": 0, "Memory (MB)": 0.24},
-            {"Dataset": "Resumes Train", "Rows": 2257, "Columns": 7, "Missing Values": 0, "Duplicate Rows": 0, "Memory (MB)": 122.60},
-            {"Dataset": "Resumes Eval", "Rows": 200, "Columns": 7, "Missing Values": 0, "Duplicate Rows": 0, "Memory (MB)": 10.97},
-        ]
-    )
+    def read_csv_safe(path: Path) -> pd.DataFrame | None:
+        if not path.exists():
+            return None
+        return pd.read_csv(path, encoding="utf-8", engine="python", on_bad_lines="skip")
 
-    # Default missingness table from notebook Section 3
-    missing_df = pd.DataFrame(
-        [
-            {"dataset": "Coursera", "column": "course_students_enrolled", "missing": 41, "pct": 4.10},
-            {"dataset": "Coursera", "column": "course_rating", "missing": 6, "pct": 0.60},
-            {"dataset": "Coursera", "column": "course_reviews_num", "missing": 6, "pct": 0.60},
-            {"dataset": "Coursera", "column": "course_description", "missing": 1, "pct": 0.10},
-            {"dataset": "Essential Skills", "column": "Not Relevant", "missing": 9100, "pct": 50.00},
-            {"dataset": "Knowledge", "column": "Not Relevant", "missing": 30030, "pct": 50.00},
-            {"dataset": "Knowledge", "column": "Lower CI Bound", "missing": 17698, "pct": 29.47},
-            {"dataset": "Knowledge", "column": "Upper CI Bound", "missing": 17698, "pct": 29.47},
-            {"dataset": "Knowledge", "column": "Standard Error", "missing": 16962, "pct": 28.24},
-            {"dataset": "Knowledge", "column": "Recommend Suppress", "missing": 16434, "pct": 27.36},
-            {"dataset": "Knowledge", "column": "N", "missing": 594, "pct": 0.99},
-        ]
-    )
+    coursera_clean_path = data_dir / "coursera_clean.csv"
+    coursera_raw = read_csv_safe(coursera_clean_path) or read_csv_safe(data_dir / "coursera_courses.csv")
+    if coursera_raw is not None:
+        loaded["Coursera"] = clean_coursera_df(coursera_raw)
 
-    # Default missing by scale from notebook Section 3
-    knowledge_scale_miss = pd.DataFrame(
-        {"N": [0.01, 0.01], "Standard Error": [0.282, 0.282], "Lower CI Bound": [0.295, 0.294],
-         "Upper CI Bound": [0.295, 0.294], "Recommend Suppress": [0.274, 0.274], "Not Relevant": [1.0, 0.0]},
-        index=pd.Index(["IM", "LV"], name="Scale ID"),
-    )
-    skills_scale_miss = pd.DataFrame(
-        {"N": [0.0, 0.0], "Standard Error": [0.0, 0.0], "Lower CI Bound": [0.0, 0.0],
-         "Upper CI Bound": [0.0, 0.0], "Recommend Suppress": [0.0, 0.0], "Not Relevant": [1.0, 0.0]},
-        index=pd.Index(["IM", "LV"], name="Scale ID"),
-    )
+    ess = read_csv_safe(data_dir / "essential_skills.csv")
+    if ess is not None:
+        loaded["Essential Skills"] = ess
 
-    # Default Coursera summary & distributions from notebook Sections 4 & 6
-    difficulty_df = pd.DataFrame(
-        {
-            "course_difficulty": ["Beginner", "Intermediate", "Mixed", "Advanced"],
-            "count": [685, 199, 80, 36],
-            "percentage": [68.5, 19.9, 8.0, 3.6],
-        }
-    )
-    top_ratings_df = pd.DataFrame(
-        {"course_rating": [4.7, 4.8, 4.6, 4.9, 4.5, 4.4, 4.3, 4.2], "courses": [291, 289, 173, 86, 81, 34, 14, 10]}
-    )
+    know_clean = read_csv_safe(data_dir / "knowledge_clean.csv")
+    know_raw = read_csv_safe(data_dir / "knowledge.csv")
+    if know_clean is not None:
+        loaded["Knowledge"] = know_clean
+    elif know_raw is not None:
+        loaded["Knowledge"] = know_raw
 
-    # Synthesize realistic rating distribution matching notebook stats (mean=4.678, std=0.194, min=2.7, max=5.0, n=994)
-    rng = np.random.default_rng(42)
-    base_ratings = np.repeat(top_ratings_df["course_rating"].values, top_ratings_df["courses"].values)
-    tail_ratings = np.clip(rng.normal(4.35, 0.45, size=994 - len(base_ratings)), 2.7, 4.1)
-    ratings_series = pd.Series(np.concatenate([base_ratings, tail_ratings]), name="course_rating")
+    soft = read_csv_safe(data_dir / "software_skills.csv")
+    if soft is not None:
+        loaded["Software Skills"] = soft
 
-    coursera_df = None
-    coursera_path = data_dir / "coursera_clean.csv"
-    if not coursera_path.exists() and (data_dir / "coursera_courses.csv").exists():
-        coursera_path = data_dir / "coursera_courses.csv"
+    occ = read_csv_safe(data_dir / "occupation_data.csv")
+    if occ is not None:
+        loaded["Occupations"] = occ
 
-    if coursera_path.exists():
-        raw_c = pd.read_csv(coursera_path)
-        reviews = raw_c["course_reviews_num"].astype("string").str.strip().str.lower()
-        is_k = reviews.str.endswith("k", na=False)
-        rev_num = pd.to_numeric(reviews.str.replace(",", "", regex=False).str.replace("k", "", regex=False), errors="coerce")
-        raw_c["course_reviews_num"] = rev_num.where(~is_k, rev_num * 1000)
-        raw_c["course_students_enrolled"] = pd.to_numeric(
-            raw_c["course_students_enrolled"].astype("string").str.replace(",", "", regex=False), errors="coerce"
+    jz = read_csv_safe(data_dir / "job_zones.csv")
+    if jz is not None:
+        loaded["Job Zones"] = jz
+
+    tr = read_csv_safe(data_dir / "train.csv")
+    if tr is not None:
+        loaded["Resumes Train"] = tr
+
+    ev = read_csv_safe(data_dir / "eval.csv")
+    if ev is not None:
+        loaded["Resumes Eval"] = ev
+
+    return loaded
+
+
+def build_quality_report(datasets: dict) -> pd.DataFrame:
+    rows = []
+    for name, df in datasets.items():
+        tmp = df.copy()
+        for col in tmp.columns:
+            if tmp[col].map(lambda v: isinstance(v, (list, np.ndarray))).any():
+                tmp[col] = tmp[col].astype(str)
+        rows.append(
+            {
+                "Dataset": name,
+                "Rows": int(len(df)),
+                "Columns": int(df.shape[1]),
+                "Missing Values": int(df.isnull().sum().sum()),
+                "Duplicate Rows": int(tmp.duplicated().sum()),
+                "Memory (MB)": round(float(df.memory_usage(deep=True).sum()) / 1e6, 2),
+            }
         )
-        raw_c["course_rating"] = pd.to_numeric(raw_c["course_rating"], errors="coerce")
-        for col in ["course_skills", "course_summary"]:
-            if col in raw_c.columns:
-                raw_c[col] = raw_c[col].apply(parse_list_safe)
-        if "has_skills" not in raw_c.columns and "course_skills" in raw_c.columns:
-            raw_c["has_skills"] = raw_c["course_skills"].str.len() > 0
-        if "has_summary" not in raw_c.columns and "course_summary" in raw_c.columns:
-            raw_c["has_summary"] = raw_c["course_summary"].str.len() > 0
-        coursera_df = raw_c
-        ratings_series = raw_c["course_rating"].dropna()
-        diff_vc = raw_c["course_difficulty"].value_counts(dropna=False).reset_index()
-        diff_vc.columns = ["course_difficulty", "count"]
-        diff_vc["percentage"] = (diff_vc["count"] / len(raw_c) * 100).round(1)
-        difficulty_df = diff_vc
-        top_ratings_df = (
-            raw_c["course_rating"]
-            .value_counts()
-            .head(8)
-            .reset_index()
-            .rename(columns={"index": "course_rating", "course_rating": "courses"})
-        )
-        if "count" in top_ratings_df.columns:
-            top_ratings_df = top_ratings_df.rename(columns={"count": "courses"})
+    return pd.DataFrame(rows)
 
-    knowledge_summary = {
-        "cleaned_shape": "(60060, 15)",
-        "raw_rows": 60060,
-        "wrong_col_rows": 0,
-        "lost_bad_lines": 0,
-        "occupations_count": 910,
-        "expected_rows": 60060,
-        "incomplete_profiles": 0,
-    }
 
-    return {
-        "has_real_files": has_real_files,
-        "file_check": file_check,
-        "quality_df": quality_df,
-        "missing_df": missing_df,
-        "knowledge_scale_miss": knowledge_scale_miss,
-        "skills_scale_miss": skills_scale_miss,
-        "difficulty_df": difficulty_df,
-        "top_ratings_df": top_ratings_df,
-        "ratings_series": ratings_series,
-        "coursera_df": coursera_df,
-        "knowledge_summary": knowledge_summary,
-    }
-
-# ==============================================================================
-# 5. SIDEBAR & NAVIGATION
-# ==============================================================================
-with st.sidebar:
-    lang = st.radio(
-        TEXT["ar"]["lang_label"],
-        options=["ar", "en"],
-        format_func=lambda x: "العربية" if x == "ar" else "English",
-        horizontal=True,
-    )
-    t = TEXT[lang]
-    apply_styles(lang)
-
-    st.markdown(f"### 🧭 {t['brand_title']}")
-    st.caption(t["brand_sub"])
-    st.divider()
-
-    page_key = st.radio(
-        t["nav_label"],
-        options=["idea", "capabilities", "how_helps", "eda"],
-        format_func=lambda k: t["pages"][k],
-    )
-
-    st.divider()
-    data_dir_input = st.text_input(t["data_dir_label"], value="/content")
-
-payload = load_project_data(data_dir_input)
-if not payload["has_real_files"]:
-    st.info(t["demo_banner"])
-
-# ==============================================================================
-# 6. PAGES
-# ==============================================================================
-if page_key == "idea":
-    st.markdown(
-        f"""
-        <div class="hero-banner">
-            <span class="badge-pill">AI Career Navigator</span>
-            <h1>{t['idea_hero_title']}</h1>
-            <p style="font-size: 1.05rem; line-height: 1.75; color: #e2e8f0;">{t['idea_hero_desc']}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    st.subheader(t["pillars_title"])
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.markdown(
-            f"""<div class="glass-card"><h3>{t['pillar_1_title']}</h3><p>{t['pillar_1_desc']}</p></div>""",
-            unsafe_allow_html=True,
-        )
-    with c2:
-        st.markdown(
-            f"""<div class="glass-card"><h3>{t['pillar_2_title']}</h3><p>{t['pillar_2_desc']}</p></div>""",
-            unsafe_allow_html=True,
-        )
-    with c3:
-        st.markdown(
-            f"""<div class="glass-card"><h3>{t['pillar_3_title']}</h3><p>{t['pillar_3_desc']}</p></div>""",
-            unsafe_allow_html=True,
-        )
-
-    st.subheader(t["pipeline_title"])
-    steps_df = pd.DataFrame(
-        [
-            {"Part": "0", "Stage": "Setup & SOC Groups Mapping"},
-            {"Part": "1", "Stage": "Dataset Loading & Initial Inspection"},
-            {"Part": "2", "Stage": "Knowledge Dataset Repair (truncated download)"},
-            {"Part": "3", "Stage": "Missing Values Analysis"},
-            {"Part": "4", "Stage": "Coursera Cleaning"},
-            {"Part": "5", "Stage": "Final Data Quality Report"},
-            {"Part": "6", "Stage": "EDA – Coursera Courses"},
-            {"Part": "7", "Stage": "EDA – Resumes"},
-            {"Part": "8", "Stage": "EDA – O*NET (Occupations, Job Zones, Skills, Knowledge, Software)"},
-            {"Part": "9", "Stage": "Cross-Dataset Analysis"},
-            {"Part": "10", "Stage": "Key Findings & Next Steps"},
-        ]
-    )
-    st.dataframe(steps_df, use_container_width=True, hide_index=True)
-
-elif page_key == "capabilities":
-    st.markdown(
-        f"""
-        <div class="hero-banner">
-            <h1>{t['cap_title']}</h1>
-            <p style="color: #cbd5e1;">{t['cap_sub']}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    for title, desc in t["cap_items"]:
-        st.markdown(
-            f"""
-            <div class="glass-card">
-                <h3 style="margin-bottom: 0.4rem;">{title}</h3>
-                <p style="margin-bottom: 0; color: #cbd5e1; line-height: 1.65;">{desc}</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-elif page_key == "how_helps":
-    st.markdown(
-        f"""
-        <div class="hero-banner">
-            <h1>{t['help_title']}</h1>
-            <p style="color: #cbd5e1;">{t['help_sub']}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    cols = st.columns(3)
-    personas = [
-        (t["persona_1"], t["persona_1_points"]),
-        (t["persona_2"], t["persona_2_points"]),
-        (t["persona_3"], t["persona_3_points"]),
-    ]
-    for col, (p_title, p_points) in zip(cols, personas):
-        bullets_html = "".join([f"<li style='margin-bottom: 0.55rem; line-height: 1.6;'>{pt}</li>" for pt in p_points])
-        with col:
-            st.markdown(
-                f"""
-                <div class="glass-card">
-                    <h3>{p_title}</h3>
-                    <ul style="padding-inline-start: 1.2rem; margin-top: 0.7rem;">{bullets_html}</ul>
-                </div>
-                """,
-                unsafe_allow_html=True,
+def build_missing_report(datasets: dict) -> pd.DataFrame:
+    rows = []
+    for name, df in datasets.items():
+        miss = df.isnull().sum()
+        for col, cnt in miss[miss > 0].items():
+            rows.append(
+                {
+                    "Dataset": name,
+                    "Column": col,
+                    "Missing": int(cnt),
+                    "Pct (%)": round(float(cnt) / len(df) * 100, 2),
+                }
             )
+    if not rows:
+        return pd.DataFrame(columns=["Dataset", "Column", "Missing", "Pct (%)"])
+    return pd.DataFrame(rows).sort_values(["Dataset", "Pct (%)"], ascending=[True, False]).reset_index(drop=True)
 
-elif page_key == "eda":
-    st.markdown(
-        f"""
-        <div class="hero-banner">
-            <h1>{t['eda_title']}</h1>
-            <p style="color: #cbd5e1;">{t['eda_sub']}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+
+# ==========================================
+# Sidebar Controls
+# ==========================================
+if "lang" not in st.session_state:
+    st.session_state.lang = "ar"
+
+default_dir = str(resolve_data_dir())
+if "data_dir" not in st.session_state:
+    st.session_state.data_dir = default_dir
+
+lang_choice = st.sidebar.radio(
+    "Language / اللغة",
+    options=["ar", "en"],
+    format_func=lambda x: "العربية" if x == "ar" else "English",
+    index=0 if st.session_state.lang == "ar" else 1,
+)
+st.session_state.lang = lang_choice
+t = TEXTS[st.session_state.lang]
+apply_direction_styles(t["dir"])
+
+st.sidebar.markdown("---")
+data_dir_input = st.sidebar.text_input(t["data_dir_label"], value=st.session_state.data_dir)
+st.session_state.data_dir = data_dir_input.strip() or "."
+
+if st.sidebar.button(t["reload_btn"], width="stretch"):
+    st.cache_data.clear()
+    sync_canonical_files(Path(st.session_state.data_dir))
+    st.rerun()
+
+file_status = sync_canonical_files(Path(st.session_state.data_dir))
+datasets = load_project_data(st.session_state.data_dir)
+
+page = st.sidebar.radio(t["nav_label"], t["pages"])
+
+# ==========================================
+# Header
+# ==========================================
+st.title(f"🧭 {t['title']}")
+st.caption(t["subtitle"])
+st.info(t["modeling_note"])
+with st.expander("v2 Release Notes / تحديثات النسخة الثانية"):
+    st.markdown(t["v2_updates"])
+
+# ==========================================
+# Page 1: Overview & File Health
+# ==========================================
+if page == t["pages"][0]:
+    missing_stems = [k for k, v in file_status.items() if not v["found"]]
+    if not missing_stems:
+        st.success(t["files_ready"])
+    else:
+        st.warning(f"{t['files_missing']} {', '.join(missing_stems)}")
+
+    status_df = pd.DataFrame(
+        [
+            {
+                "File Stem": stem,
+                "Found": "✅" if info["found"] else "❌",
+                "Source File": info["source"] or "-",
+                "Canonical Name": info["canonical"],
+            }
+            for stem, info in file_status.items()
+        ]
     )
+    st.dataframe(status_df, width="stretch", hide_index=True)
 
-    q_df = payload["quality_df"]
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric(t["kpi_datasets"], len(q_df))
-    m2.metric(t["kpi_total_rows"], f"{int(q_df['Rows'].sum()):,}")
-    m3.metric(t["kpi_coursera_rating"], f"{payload['ratings_series'].mean():.3f}")
-    has_skills_val = (
-        f"{int(payload['coursera_df']['has_skills'].sum())} / {len(payload['coursera_df'])}"
-        if payload["coursera_df"] is not None and "has_skills" in payload["coursera_df"].columns
-        else "822 / 1,000"
-    )
-    m4.metric(t["kpi_coursera_skills"], has_skills_val)
+    if datasets:
+        st.subheader("Dataset Summary")
+        q_df = build_quality_report(datasets)
+        st.dataframe(q_df, width="stretch", hide_index=True)
 
-    st.markdown("<br>", unsafe_allow_html=True)
-    tab1, tab2, tab3, tab4 = st.tabs(
-        [t["tab_overview"], t["tab_missing"], t["tab_coursera"], t["tab_roadmap"]]
-    )
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Loaded Datasets", len(datasets))
+        c2.metric("Total Rows", f"{int(q_df['Rows'].sum()):,}")
+        c3.metric("Total Missing Cells", f"{int(q_df['Missing Values'].sum()):,}")
+        c4.metric("Total Memory (MB)", f"{float(q_df['Memory (MB)'].sum()):.2f}")
+    else:
+        st.warning(t["no_data_warn"])
 
-    with tab1:
-        col_l, col_r = st.columns([1, 1.5])
+# ==========================================
+# Page 2: Data Quality & Cleaning
+# ==========================================
+elif page == t["pages"][1]:
+    if not datasets:
+        st.warning(t["no_data_warn"])
+    else:
+        st.subheader(t["missing_title"])
+        miss_df = build_missing_report(datasets)
+        if len(miss_df) > 0:
+            st.dataframe(miss_df, width="stretch", hide_index=True)
+        else:
+            st.info(t["no_missing"])
+
+        st.subheader(t["scale_miss"])
+        stat_cols = [
+            "N",
+            "Standard Error",
+            "Lower CI Bound",
+            "Upper CI Bound",
+            "Recommend Suppress",
+            "Not Relevant",
+        ]
+        for key in ["Knowledge", "Essential Skills"]:
+            if key in datasets and "Scale ID" in datasets[key].columns:
+                df_k = datasets[key]
+                cols_present = [c for c in stat_cols if c in df_k.columns]
+                if cols_present:
+                    st.markdown(f"**{key}**")
+                    scale_miss = df_k[cols_present].isna().groupby(df_k["Scale ID"]).mean().round(3)
+                    st.dataframe(scale_miss, width="stretch")
+
+        if "Coursera" in datasets:
+            st.subheader(t["coursera_clean_title"])
+            c_df = datasets["Coursera"]
+            num_cols = [
+                col
+                for col in ["course_rating", "course_reviews_num", "course_students_enrolled"]
+                if col in c_df.columns
+            ]
+            if num_cols:
+                st.dataframe(c_df[num_cols].describe().round(2), width="stretch")
+            m1, m2 = st.columns(2)
+            m1.metric("Courses with Skills", f"{int(c_df['has_skills'].sum())} / {len(c_df)}")
+            m2.metric("Courses with Summary", f"{int(c_df['has_summary'].sum())} / {len(c_df)}")
+
+# ==========================================
+# Page 3: Coursera EDA & Explorer
+# ==========================================
+elif page == t["pages"][2]:
+    if "Coursera" not in datasets:
+        st.warning(t["no_data_warn"])
+    else:
+        c_df = datasets["Coursera"]
+
+        col_l, col_r = st.columns(2)
         with col_l:
-            st.subheader(t["files_status_title"])
-            fc_df = pd.DataFrame(payload["file_check"])
-            fc_df["status"] = fc_df["exists"].map(lambda ok: "✅ Ready" if ok else "⏳ Fallback / Missing")
-            st.dataframe(fc_df[["file", "status"]], use_container_width=True, hide_index=True)
+            st.subheader(t["rating_dist"])
+            ratings = c_df["course_rating"].dropna()
+            if len(ratings) > 0:
+                fig, ax = plt.subplots(figsize=(6.5, 3.6))
+                sns.histplot(ratings, bins=20, kde=True, ax=ax, color="#4C72B0")
+                ax.set_xlabel("course_rating")
+                st.pyplot(fig, width="stretch")
+                plt.close(fig)
 
-            ks = payload["knowledge_summary"]
-            st.markdown(
-                f"""
-                <div class="glass-card">
-                    <h4>Knowledge Repair Check</h4>
-                    <p><b>Cleaned Shape:</b> {ks['cleaned_shape']}</p>
-                    <p><b>Occupations:</b> {ks['occupations_count']} (Expected rows: {ks['expected_rows']})</p>
-                    <p style="margin-bottom:0;"><b>Incomplete Profiles (rows != 66):</b> {ks['incomplete_profiles']}</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
         with col_r:
-            st.subheader(t["quality_table_title"])
-            st.dataframe(q_df, use_container_width=True, hide_index=True)
-            fig_mem = px.bar(
-                q_df.sort_values("Memory (MB)", ascending=True),
-                x="Memory (MB)",
-                y="Dataset",
-                orientation="h",
-                color="Memory (MB)",
-                color_continuous_scale=["#3b82f6", "#ef4444"],
-                template="plotly_dark",
+            st.subheader(t["diff_cert"])
+            if "course_difficulty" in c_df.columns:
+                diff_counts = c_df["course_difficulty"].value_counts()
+                fig, ax = plt.subplots(figsize=(6.5, 3.6))
+                sns.barplot(x=diff_counts.values, y=diff_counts.index, ax=ax, color="#55A868")
+                ax.set_xlabel("Courses")
+                st.pyplot(fig, width="stretch")
+                plt.close(fig)
+
+        st.markdown("---")
+        f1, f2, f3 = st.columns([2, 1, 1])
+        query = f1.text_input(t["search_course"], value="")
+        min_rat = f2.slider(t["min_rating"], min_value=0.0, max_value=5.0, value=4.0, step=0.1)
+        diff_opts = [t["all"]] + sorted(c_df["course_difficulty"].dropna().unique().tolist())
+        sel_diff = f3.selectbox(t["difficulty"], options=diff_opts)
+
+        filtered = c_df.copy()
+        if "course_rating" in filtered.columns:
+            filtered = filtered[filtered["course_rating"].fillna(0) >= min_rat]
+        if sel_diff != t["all"] and "course_difficulty" in filtered.columns:
+            filtered = filtered[filtered["course_difficulty"] == sel_diff]
+        if query.strip():
+            q = query.strip().lower()
+            mask = (
+                filtered["course_title"].astype(str).str.lower().str.contains(q, na=False)
+                | filtered["course_organization"].astype(str).str.lower().str.contains(q, na=False)
+                | filtered["course_skills"].apply(lambda lst: any(q in s.lower() for s in lst))
             )
-            fig_mem.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10))
-            st.plotly_chart(fig_mem, use_container_width=True)
+            filtered = filtered[mask]
 
-    with tab2:
-        st.subheader(t["missing_table_title"])
-        st.dataframe(payload["missing_df"], use_container_width=True, hide_index=True)
+        display_cols = [
+            c
+            for c in [
+                "course_title",
+                "course_organization",
+                "course_difficulty",
+                "course_rating",
+                "course_reviews_num",
+                "course_students_enrolled",
+                "skills_count",
+                "course_url",
+            ]
+            if c in filtered.columns
+        ]
+        st.dataframe(filtered[display_cols].head(100), width="stretch", hide_index=True)
 
-        st.subheader(t["missing_scale_title"])
-        sc1, sc2 = st.columns(2)
-        with sc1:
-            st.caption("Knowledge")
-            st.dataframe(payload["knowledge_scale_miss"], use_container_width=True)
-        with sc2:
-            st.caption("Essential Skills")
-            st.dataframe(payload["skills_scale_miss"], use_container_width=True)
+# ==========================================
+# Page 4: Resumes & O*NET EDA
+# ==========================================
+elif page == t["pages"][3]:
+    if not datasets:
+        st.warning(t["no_data_warn"])
+    else:
+        r1, r2 = st.columns(2)
 
-    with tab3:
-        c_left, c_right = st.columns(2)
-        with c_left:
-            st.subheader(t["rating_dist_title"])
-            fig_hist = px.histogram(
-                payload["ratings_series"],
-                nbins=25,
-                color_discrete_sequence=["#3b82f6"],
-                template="plotly_dark",
-            )
-            fig_hist.update_layout(height=340, showlegend=False, margin=dict(l=10, r=10, t=20, b=10))
-            st.plotly_chart(fig_hist, use_container_width=True)
+        with r1:
+            if "Occupations" in datasets and "O*NET-SOC Code" in datasets["Occupations"].columns:
+                st.subheader(t["soc_dist"])
+                soc_series = map_soc_group(datasets["Occupations"]["O*NET-SOC Code"]).value_counts().head(12)
+                fig, ax = plt.subplots(figsize=(6.5, 4.2))
+                sns.barplot(x=soc_series.values, y=soc_series.index, ax=ax, color="#4C72B0")
+                ax.set_xlabel("Occupations")
+                st.pyplot(fig, width="stretch")
+                plt.close(fig)
 
-            st.subheader(t["top_ratings_title"])
-            st.dataframe(payload["top_ratings_df"], use_container_width=True, hide_index=True)
+        with r2:
+            if "Job Zones" in datasets and "Job Zone" in datasets["Job Zones"].columns:
+                st.subheader(t["job_zones_title"])
+                jz_counts = datasets["Job Zones"]["Job Zone"].value_counts().sort_index()
+                fig, ax = plt.subplots(figsize=(6.5, 4.2))
+                sns.barplot(x=jz_counts.index.astype(str), y=jz_counts.values, ax=ax, color="#DD8452")
+                ax.set_xlabel("Job Zone")
+                ax.set_ylabel("Occupations")
+                st.pyplot(fig, width="stretch")
+                plt.close(fig)
 
-        with c_right:
-            st.subheader(t["diff_dist_title"])
-            diff_df = payload["difficulty_df"]
-            fig_diff = px.bar(
-                diff_df,
-                x="course_difficulty",
-                y="count",
-                text="percentage",
-                color="course_difficulty",
-                color_discrete_sequence=["#3b82f6", "#10b981", "#f59e0b", "#ef4444"],
-                template="plotly_dark",
-            )
-            fig_diff.update_traces(texttemplate="%{text}%", textposition="outside")
-            fig_diff.update_layout(height=340, showlegend=False, margin=dict(l=10, r=10, t=25, b=10))
-            st.plotly_chart(fig_diff, use_container_width=True)
-            st.dataframe(diff_df, use_container_width=True, hide_index=True)
+        s1, s2 = st.columns(2)
+        with s1:
+            if "Software Skills" in datasets and "Workplace Example" in datasets["Software Skills"].columns:
+                st.subheader(t["top_software"])
+                top_sw = datasets["Software Skills"]["Workplace Example"].value_counts().head(12)
+                fig, ax = plt.subplots(figsize=(6.5, 4.2))
+                sns.barplot(x=top_sw.values, y=top_sw.index, ax=ax, color="#8172B2")
+                ax.set_xlabel("Mentions")
+                st.pyplot(fig, width="stretch")
+                plt.close(fig)
 
-    with tab4:
-        st.markdown(
-            f"""<div class="glass-card"><p style="font-size: 1rem; line-height: 1.75; margin-bottom: 0;">{t['future_eda_desc']}</p></div>""",
-            unsafe_allow_html=True,
+        with s2:
+            if "Resumes Train" in datasets and "category" in datasets["Resumes Train"].columns:
+                st.subheader(t["resume_cats"])
+                top_cat = datasets["Resumes Train"]["category"].value_counts().head(12)
+                fig, ax = plt.subplots(figsize=(6.5, 4.2))
+                sns.barplot(x=top_cat.values, y=top_cat.index, ax=ax, color="#55A868")
+                ax.set_xlabel("Resumes")
+                st.pyplot(fig, width="stretch")
+                plt.close(fig)
+
+# ==========================================
+# Page 5: Skill & Course Matcher
+# ==========================================
+elif page == t["pages"][4]:
+    st.subheader(t["matcher_title"])
+    if "Occupations" not in datasets or "Coursera" not in datasets:
+        st.warning(t["no_data_warn"])
+    else:
+        occ_df = datasets["Occupations"]
+        c_df = datasets["Coursera"]
+        soft_df = datasets.get("Software Skills")
+
+        titles = sorted(occ_df["Title"].dropna().unique().tolist())
+        selected_title = st.selectbox(t["target_occ"], options=titles)
+
+        occ_row = occ_df[occ_df["Title"] == selected_title].iloc[0]
+        soc_code = str(occ_row.get("O*NET-SOC Code", ""))
+        description = str(occ_row.get("Description", ""))
+
+        st.markdown(f"**SOC Code:** `{soc_code}`")
+        if description:
+            st.write(description)
+
+        req_tools = []
+        if soft_df is not None and "Workplace Example" in soft_df.columns:
+            mask_occ = soft_df["Title"] == selected_title
+            req_tools = sorted(soft_df.loc[mask_occ, "Workplace Example"].dropna().unique().tolist())
+
+        user_input = st.text_area(
+            t["user_skills"],
+            value="Python, SQL, Excel, Data Analysis, Project Management",
+            height=90,
         )
+
+        user_tokens = {
+            tok.strip().lower()
+            for tok in user_input.replace("\n", ",").split(",")
+            if tok.strip()
+        }
+
+        matched = [tool for tool in req_tools if any(tok in tool.lower() or tool.lower() in tok for tok in user_tokens)]
+        gap = [tool for tool in req_tools if tool not in matched][:20]
+
+        g1, g2 = st.columns(2)
+        with g1:
+            st.markdown(f"#### {t['matched_skills']} ({len(matched)})")
+            if matched:
+                pills = "".join(f"<span class='pill-match'>{m}</span>" for m in matched)
+                st.markdown(pills, unsafe_allow_html=True)
+            else:
+                st.caption("-")
+
+        with g2:
+            st.markdown(f"#### {t['gap_skills']} ({len(gap)})")
+            if gap:
+                pills = "".join(f"<span class='pill-gap'>{g}</span>" for g in gap)
+                st.markdown(pills, unsafe_allow_html=True)
+            else:
+                st.caption("-")
+
+        st.markdown("---")
+        st.subheader(t["rec_courses"])
+
+        # Rank courses by keyword overlap with target occupation + skill gap + rating
+        target_keywords = {
+            w.lower()
+            for w in (selected_title + " " + " ".join(gap[:8]) + " " + " ".join(user_tokens)).split()
+            if len(w) > 2
+        }
+
+        def score_course(row) -> float:
+            title_txt = str(row.get("course_title", "")).lower()
+            skills_txt = " ".join(row.get("course_skills", [])).lower()
+            desc_txt = str(row.get("course_description", "")).lower()
+            combined = f"{title_txt} {skills_txt} {desc_txt}"
+            overlap = sum(1 for kw in target_keywords if kw in combined)
+            rating = float(row.get("course_rating", 0.0) or 0.0)
+            return overlap * 2.0 + rating * 0.25
+
+        scored = c_df.copy()
+        scored["match_score"] = scored.apply(score_course, axis=1)
+        top_courses = scored.sort_values(
+            ["match_score", "course_rating"], ascending=[False, False]
+        ).head(8)
+
+        rec_cols = [
+            col
+            for col in [
+                "course_title",
+                "course_organization",
+                "course_difficulty",
+                "course_rating",
+                "match_score",
+                "course_url",
+            ]
+            if col in top_courses.columns
+        ]
+        st.dataframe(top_courses[rec_cols], width="stretch", hide_index=True)
