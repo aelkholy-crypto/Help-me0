@@ -6,7 +6,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import streamlit as st
 
 # ==========================================
@@ -48,7 +47,6 @@ SOC_GROUPS = {
 TEXTS = {
     "en": {
         "dir": "ltr",
-        "lang_label": "Language / اللغة",
         "title": "AI Career Navigator",
         "subtitle": "Data Quality, Exploratory Data Analysis (EDA), O*NET Occupations & Coursera Course Explorer",
         "data_dir_label": "Data Directory",
@@ -72,17 +70,12 @@ TEXTS = {
         ),
         "files_ready": "All 8 required project file stems are resolved.",
         "files_missing": "Missing required file stems:",
-        "rows": "Rows",
-        "cols": "Columns",
-        "missing": "Missing Cells",
-        "dups": "Duplicate Rows",
-        "mem": "Memory (MB)",
         "missing_title": "Missing Values Across Datasets",
         "no_missing": "No missing values detected.",
         "scale_miss": "O*NET Missingness Share by Scale ID (IM vs LV)",
         "coursera_clean_title": "Coursera Cleaning & Numeric Summary",
         "rating_dist": "Course Rating Distribution",
-        "diff_cert": "Difficulty & Certificate Breakdown",
+        "diff_cert": "Difficulty Breakdown",
         "search_course": "Search courses by title, organization, or skill",
         "min_rating": "Minimum Rating",
         "difficulty": "Difficulty Level",
@@ -93,8 +86,7 @@ TEXTS = {
         "resume_cats": "Top Resume Categories",
         "matcher_title": "Interactive Skill Gap & Course Recommender",
         "target_occ": "Select Target O*NET Occupation",
-        "user_skills": "Enter your current skills or resume summary (comma or space separated)",
-        "req_software": "Required Software / Workplace Examples",
+        "user_skills": "Enter your current skills or resume summary (comma separated)",
         "matched_skills": "Matched Skills / Tools",
         "gap_skills": "Skill Gap to Bridge",
         "rec_courses": "Recommended Coursera Courses",
@@ -102,7 +94,6 @@ TEXTS = {
     },
     "ar": {
         "dir": "rtl",
-        "lang_label": "اللغة / Language",
         "title": "بوصلة المسار المهني بالذكاء الاصطناعي (AI Career Navigator)",
         "subtitle": "فحص جودة البيانات، التحليل الاستكشافي (EDA)، وظائف O*NET واستكشاف كورسات Coursera",
         "data_dir_label": "مسار مجلد البيانات",
@@ -125,17 +116,12 @@ TEXTS = {
         ),
         "files_ready": "جميع ملفات المشروع الثمانية المطلوبة جاهزة.",
         "files_missing": "ملفات مطلوبة غير موجودة:",
-        "rows": "عدد الصفوف",
-        "cols": "عدد الأعمدة",
-        "missing": "القيم المفقودة",
-        "dups": "الصفوف المكررة",
-        "mem": "الذاكرة (MB)",
         "missing_title": "تحليل القيم المفقودة عبر جميع الجداول",
         "no_missing": "لا توجد قيم مفقودة.",
         "scale_miss": "نسبة الغياب في بيانات O*NET حسب Scale ID (IM مقابل LV)",
         "coursera_clean_title": "تنظيف بيانات Coursera والملخص الإحصائي",
         "rating_dist": "توزيع تقييمات الكورسات",
-        "diff_cert": "توزيع مستويات الصعوبة ونوع الشهادة",
+        "diff_cert": "توزيع مستويات الصعوبة",
         "search_course": "ابحث في الكورسات بالاسم أو الجهة أو المهارة",
         "min_rating": "الحد الأدنى للتقييم",
         "difficulty": "مستوى الصعوبة",
@@ -147,7 +133,6 @@ TEXTS = {
         "matcher_title": "تحليل الفجوة المهارية وترشيح الكورسات التفاعلي",
         "target_occ": "اختر الوظيفة المستهدفة من O*NET",
         "user_skills": "أدخل مهاراتك الحالية أو ملخص سيرتك الذاتية",
-        "req_software": "البرامج والأدوات المطلوبة للوظيفة",
         "matched_skills": "المهارات والأدوات المتوفرة لديك",
         "gap_skills": "الفجوة المهارية المطلوب تطويرها",
         "rec_courses": "كورسات Coursera المرشحة لسد الفجوة",
@@ -165,7 +150,6 @@ REQUIRED_STEMS = [
     "coursera_courses",
     "job_zones",
 ]
-
 CANONICAL_NAMES = {stem: f"{stem}.csv" for stem in REQUIRED_STEMS}
 
 
@@ -180,13 +164,6 @@ def apply_direction_styles(direction: str):
             .main, .stMarkdown, .stText, p, h1, h2, h3, label {{
                 direction: {direction};
                 text-align: {align};
-            }}
-            .metric-card {{
-                background: rgba(76, 114, 176, 0.08);
-                border: 1px solid rgba(76, 114, 176, 0.22);
-                border-radius: 12px;
-                padding: 14px 16px;
-                margin-bottom: 10px;
             }}
             .pill-match {{
                 display: inline-block;
@@ -339,51 +316,58 @@ def map_soc_group(code_series: pd.Series) -> pd.Series:
     return code_series.astype(str).str[:2].map(SOC_GROUPS).fillna("Other")
 
 
+def plot_barh(labels, values, xlabel: str, color: str = "#4C72B0", figsize=(6.5, 4.0)):
+    fig, ax = plt.subplots(figsize=figsize)
+    y_pos = np.arange(len(labels))
+    ax.barh(y_pos, values, color=color, edgecolor="none", height=0.7)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels([str(lbl) for lbl in labels])
+    ax.invert_yaxis()
+    ax.set_xlabel(xlabel)
+    ax.grid(axis="x", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    fig.tight_layout()
+    return fig
+
+
+def first_existing_csv(paths: list[Path]) -> pd.DataFrame | None:
+    for path in paths:
+        if path.exists():
+            return pd.read_csv(path, encoding="utf-8", engine="python", on_bad_lines="skip")
+    return None
+
+
 @st.cache_data(show_spinner=False)
 def load_project_data(data_dir_str: str) -> dict:
     data_dir = Path(data_dir_str)
     loaded = {}
 
-    def read_csv_safe(path: Path) -> pd.DataFrame | None:
-        if not path.exists():
-            return None
-        return pd.read_csv(path, encoding="utf-8", engine="python", on_bad_lines="skip")
-
-    coursera_clean_path = data_dir / "coursera_clean.csv"
-    coursera_raw = read_csv_safe(coursera_clean_path) or read_csv_safe(data_dir / "coursera_courses.csv")
+    coursera_raw = first_existing_csv([
+        data_dir / "coursera_clean.csv",
+        data_dir / "coursera_courses.csv",
+    ])
     if coursera_raw is not None:
         loaded["Coursera"] = clean_coursera_df(coursera_raw)
 
-    ess = read_csv_safe(data_dir / "essential_skills.csv")
-    if ess is not None:
-        loaded["Essential Skills"] = ess
+    for key, fname in [
+        ("Essential Skills", "essential_skills.csv"),
+        ("Software Skills", "software_skills.csv"),
+        ("Occupations", "occupation_data.csv"),
+        ("Job Zones", "job_zones.csv"),
+        ("Resumes Train", "train.csv"),
+        ("Resumes Eval", "eval.csv"),
+    ]:
+        df = first_existing_csv([data_dir / fname])
+        if df is not None:
+            loaded[key] = df
 
-    know_clean = read_csv_safe(data_dir / "knowledge_clean.csv")
-    know_raw = read_csv_safe(data_dir / "knowledge.csv")
-    if know_clean is not None:
-        loaded["Knowledge"] = know_clean
-    elif know_raw is not None:
-        loaded["Knowledge"] = know_raw
-
-    soft = read_csv_safe(data_dir / "software_skills.csv")
-    if soft is not None:
-        loaded["Software Skills"] = soft
-
-    occ = read_csv_safe(data_dir / "occupation_data.csv")
-    if occ is not None:
-        loaded["Occupations"] = occ
-
-    jz = read_csv_safe(data_dir / "job_zones.csv")
-    if jz is not None:
-        loaded["Job Zones"] = jz
-
-    tr = read_csv_safe(data_dir / "train.csv")
-    if tr is not None:
-        loaded["Resumes Train"] = tr
-
-    ev = read_csv_safe(data_dir / "eval.csv")
-    if ev is not None:
-        loaded["Resumes Eval"] = ev
+    know_df = first_existing_csv([
+        data_dir / "knowledge_clean.csv",
+        data_dir / "knowledge.csv",
+    ])
+    if know_df is not None:
+        loaded["Knowledge"] = know_df
 
     return loaded
 
@@ -431,10 +415,8 @@ def build_missing_report(datasets: dict) -> pd.DataFrame:
 # ==========================================
 if "lang" not in st.session_state:
     st.session_state.lang = "ar"
-
-default_dir = str(resolve_data_dir())
 if "data_dir" not in st.session_state:
-    st.session_state.data_dir = default_dir
+    st.session_state.data_dir = str(resolve_data_dir())
 
 lang_choice = st.sidebar.radio(
     "Language / اللغة",
@@ -457,7 +439,6 @@ if st.sidebar.button(t["reload_btn"], width="stretch"):
 
 file_status = sync_canonical_files(Path(st.session_state.data_dir))
 datasets = load_project_data(st.session_state.data_dir)
-
 page = st.sidebar.radio(t["nav_label"], t["pages"])
 
 # ==========================================
@@ -559,15 +540,19 @@ elif page == t["pages"][2]:
         st.warning(t["no_data_warn"])
     else:
         c_df = datasets["Coursera"]
-
         col_l, col_r = st.columns(2)
         with col_l:
             st.subheader(t["rating_dist"])
             ratings = c_df["course_rating"].dropna()
             if len(ratings) > 0:
                 fig, ax = plt.subplots(figsize=(6.5, 3.6))
-                sns.histplot(ratings, bins=20, kde=True, ax=ax, color="#4C72B0")
+                ax.hist(ratings, bins=20, color="#4C72B0", edgecolor="white")
                 ax.set_xlabel("course_rating")
+                ax.set_ylabel("Count")
+                ax.grid(axis="y", linestyle="--", alpha=0.35)
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                fig.tight_layout()
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
@@ -575,9 +560,7 @@ elif page == t["pages"][2]:
             st.subheader(t["diff_cert"])
             if "course_difficulty" in c_df.columns:
                 diff_counts = c_df["course_difficulty"].value_counts()
-                fig, ax = plt.subplots(figsize=(6.5, 3.6))
-                sns.barplot(x=diff_counts.values, y=diff_counts.index, ax=ax, color="#55A868")
-                ax.set_xlabel("Courses")
+                fig = plot_barh(diff_counts.index, diff_counts.values, "Courses", "#55A868", (6.5, 3.6))
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
@@ -626,14 +609,11 @@ elif page == t["pages"][3]:
         st.warning(t["no_data_warn"])
     else:
         r1, r2 = st.columns(2)
-
         with r1:
             if "Occupations" in datasets and "O*NET-SOC Code" in datasets["Occupations"].columns:
                 st.subheader(t["soc_dist"])
                 soc_series = map_soc_group(datasets["Occupations"]["O*NET-SOC Code"]).value_counts().head(12)
-                fig, ax = plt.subplots(figsize=(6.5, 4.2))
-                sns.barplot(x=soc_series.values, y=soc_series.index, ax=ax, color="#4C72B0")
-                ax.set_xlabel("Occupations")
+                fig = plot_barh(soc_series.index, soc_series.values, "Occupations", "#4C72B0")
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
@@ -641,10 +621,14 @@ elif page == t["pages"][3]:
             if "Job Zones" in datasets and "Job Zone" in datasets["Job Zones"].columns:
                 st.subheader(t["job_zones_title"])
                 jz_counts = datasets["Job Zones"]["Job Zone"].value_counts().sort_index()
-                fig, ax = plt.subplots(figsize=(6.5, 4.2))
-                sns.barplot(x=jz_counts.index.astype(str), y=jz_counts.values, ax=ax, color="#DD8452")
+                fig, ax = plt.subplots(figsize=(6.5, 4.0))
+                ax.bar(jz_counts.index.astype(str), jz_counts.values, color="#DD8452")
                 ax.set_xlabel("Job Zone")
                 ax.set_ylabel("Occupations")
+                ax.grid(axis="y", linestyle="--", alpha=0.35)
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                fig.tight_layout()
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
@@ -653,9 +637,7 @@ elif page == t["pages"][3]:
             if "Software Skills" in datasets and "Workplace Example" in datasets["Software Skills"].columns:
                 st.subheader(t["top_software"])
                 top_sw = datasets["Software Skills"]["Workplace Example"].value_counts().head(12)
-                fig, ax = plt.subplots(figsize=(6.5, 4.2))
-                sns.barplot(x=top_sw.values, y=top_sw.index, ax=ax, color="#8172B2")
-                ax.set_xlabel("Mentions")
+                fig = plot_barh(top_sw.index, top_sw.values, "Mentions", "#8172B2")
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
@@ -663,9 +645,7 @@ elif page == t["pages"][3]:
             if "Resumes Train" in datasets and "category" in datasets["Resumes Train"].columns:
                 st.subheader(t["resume_cats"])
                 top_cat = datasets["Resumes Train"]["category"].value_counts().head(12)
-                fig, ax = plt.subplots(figsize=(6.5, 4.2))
-                sns.barplot(x=top_cat.values, y=top_cat.index, ax=ax, color="#55A868")
-                ax.set_xlabel("Resumes")
+                fig = plot_barh(top_cat.index, top_cat.values, "Resumes", "#55A868")
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
@@ -732,7 +712,6 @@ elif page == t["pages"][4]:
         st.markdown("---")
         st.subheader(t["rec_courses"])
 
-        # Rank courses by keyword overlap with target occupation + skill gap + rating
         target_keywords = {
             w.lower()
             for w in (selected_title + " " + " ".join(gap[:8]) + " " + " ".join(user_tokens)).split()
